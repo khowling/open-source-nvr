@@ -556,12 +556,13 @@ export async function controllerFFmpeg(
         }
         
         cmdArgs.push(
+            '-fflags', '+genpts+discardcorrupt',
             '-i', streamSource,
             '-hide_banner',
             '-loglevel', 'error',
-            '-fflags', '+genpts',
             '-vcodec', 'copy',
-            '-acodec', 'copy',
+            '-c:a', 'aac', '-ac', '1', '-ar', '16000', '-b:a', '64k',
+            '-avoid_negative_ts', 'make_zero',
             '-f', 'hls',
             '-hls_time', '2',
             '-hls_list_size', '5',

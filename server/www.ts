@@ -833,6 +833,46 @@ stream${n + segmentInt - preseq}.ts`).join("\n") + "\n" + "#EXT-X-ENDLIST\n";
                 ctx.status = 500;
             }
         })
+        .post('/camera/:id/reboot', async (ctx) => {
+            const cameraKey = ctx.params['id'];
+            const entry = cameraKey ? cameraCache[cameraKey]?.cameraEntry : undefined;
+            if (!entry || entry.delete) {
+                ctx.status = 404;
+                ctx.body = { error: 'Camera not found' };
+                return;
+            }
+            if (!entry.ip || !entry.passwd) {
+                ctx.status = 400;
+                ctx.body = { error: 'Camera IP and password are required to reboot' };
+                return;
+            }
+
+            const { ip, passwd, name } = entry;
+            try {
+                const apiUrl = `http://${ip}/api.cgi?cmd=Reboot&user=admin&password=${encodeURIComponent(passwd)}`;
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify([{ cmd: 'Reboot' }]),
+                    signal: AbortSignal.timeout(5000)
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                const body: any = await response.json();
+                if (body?.[0]?.error) {
+                    throw new Error(`Camera API error: ${JSON.stringify(body[0].error)}`);
+                }
+                logger.info('Camera reboot requested', { camera: name, cameraKey });
+                ctx.status = 200;
+                ctx.body = { ok: true, camera: name, response: body };
+            } catch (e) {
+                const sanitized = String(e).replace(new RegExp(passwd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '****');
+                logger.error('Camera reboot failed', { camera: name, cameraKey, error: sanitized });
+                ctx.status = 502;
+                ctx.body = { error: sanitized };
+            }
+        })
         .get('/movements/stream', (ctx) => {
             sseManager.addClient(ctx);
         })

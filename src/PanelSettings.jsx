@@ -174,6 +174,7 @@ export const MySplitButton = ({label, items}) => (
 export function PanelSettings({panel, setPanel, data, getServerData}) {
 
     const [error, setError] = React.useState(null)
+    const [rebootMessage, setRebootMessage] = React.useState(null)
     const [diskStatus, setDiskStatus] = React.useState(null)
     const [diskStatusLoading, setDiskStatusLoading] = React.useState(false)
 
@@ -181,6 +182,8 @@ export function PanelSettings({panel, setPanel, data, getServerData}) {
 
     // Fetch disk status when settings panel opens
     React.useEffect(() => {
+        setError(null)
+        setRebootMessage(null)
         if (panel.open && panel.key === 'settings') {
             setDiskStatusLoading(true)
             fetch('/api/diskstatus')
@@ -287,6 +290,29 @@ export function PanelSettings({panel, setPanel, data, getServerData}) {
         console.error(`created failed : ${error}`)
         setError(`created failed : ${error}`)
         setPanel(prev => ({...prev, loading: false}))
+        })
+    }
+
+    function rebootCamera() {
+        if (!panel.values.key) return
+        if (!window.confirm(`Reboot camera "${panel.values.name}"? Live stream will briefly interrupt.`)) return
+        setError(null)
+        setRebootMessage(null)
+        setPanel(prev => ({...prev, loading: true}))
+        fetch(`/api/camera/${panel.values.key}/reboot`, {
+            method: 'POST',
+            credentials: 'same-origin'
+        }).then(async res => {
+            const body = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                throw new Error(body.error || `${res.status} ${res.statusText}`)
+            }
+            setRebootMessage(`Reboot command sent to ${body.camera || panel.values.name}`)
+        }).catch(err => {
+            console.error(`reboot failed : ${err}`)
+            setError(`Reboot failed: ${err.message || err}`)
+        }).finally(() => {
+            setPanel(prev => ({...prev, loading: false}))
         })
     }
 
@@ -681,11 +707,19 @@ export function PanelSettings({panel, setPanel, data, getServerData}) {
                    }]} />
                    
                 }
+              { panel.key === 'edit' &&
+                <Button appearance="secondary" disabled={panel.loading} onClick={rebootCamera}>Reboot Camera</Button>
+              }
               <Button appearance="primary" disabled={panel.invalidArray.length >0 || panel.loading} onClick={savePanel}>Save</Button>
               <DialogTrigger disableButtonEnhancement >
                 <Button appearance="secondary" disabled={panel.loading} onClick={() => setPanel({...panel, open: false, invalidArray: []})} >Close</Button>
               </DialogTrigger>
 
+              {rebootMessage &&
+                <Alert intent='success'>
+                {rebootMessage}
+                </Alert>
+              }
               {error &&
                 <Alert intent='error' >
                 {error}

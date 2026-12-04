@@ -22,10 +22,10 @@ export const VideoJS = ({options, onReady, play, imageUrl}) => {
     if (Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
-        lowLatencyMode: true,
+        lowLatencyMode: false,
         backBufferLength: 90,
-        liveSyncDuration: 3,
-        liveMaxLatencyDuration: 10
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 6
       });
       
       hlsRef.current = hls;
