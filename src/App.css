@@ -158,6 +158,364 @@ html, body, #root {
   }
 }
 
+/* Ring-style Time View */
+.timeview-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 43px);
+  background: #14171c;
+  color: #e8edf2;
+  user-select: none;
+  overflow: hidden;
+}
+
+@media screen and (max-width: 920px) {
+  .timeview-container {
+    height: calc(100% - 43px);
+  }
+}
+
+.timeview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #262c36;
+  gap: 8px;
+}
+
+.timeview-status {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.timeview-camera-name {
+  font-size: 12px;
+  color: #9aa5b4;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.timeview-clock {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #f3f6fa;
+}
+
+.timeview-clock.is-live {
+  color: #ff4d4f;
+}
+
+.timeview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeview-loading,
+.timeview-empty,
+.timeview-error {
+  padding: 24px 16px;
+  text-align: center;
+  color: #9aa5b4;
+}
+
+.timeview-error {
+  color: #ff6b6b;
+}
+
+.timeview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #1a1e25;
+  border-bottom: 1px solid #262c36;
+}
+
+.timeview-nav-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.timeview-zoom-btns {
+  display: flex;
+  align-items: center;
+  background: #111419;
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.timeview-zoom-btn {
+  border: none;
+  background: transparent;
+  color: #9aa5b4;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.timeview-zoom-btn:hover {
+  color: #ffffff;
+}
+
+.timeview-zoom-btn.active {
+  background: #1c7ed6;
+  color: #ffffff;
+}
+
+.timeview-scrubber {
+  position: relative;
+  height: 92px;
+  background: #0f1217;
+  border-bottom: 1px solid #262c36;
+  cursor: grab;
+  touch-action: none;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.timeview-scrubber.dragging {
+  cursor: grabbing;
+}
+
+.timeview-track-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  height: 44px;
+  background: #181c24;
+  border-top: 1px solid #232934;
+  border-bottom: 1px solid #232934;
+}
+
+.timeview-run-bar {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  background: rgba(28, 126, 214, 0.35);
+  border-top: 2px solid rgba(51, 154, 240, 0.7);
+  border-bottom: 2px solid rgba(51, 154, 240, 0.4);
+  pointer-events: none;
+}
+
+.timeview-movement-bar {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.timeview-movement-bar.motion {
+  background: rgba(255, 169, 77, 0.85);
+}
+
+.timeview-movement-bar.filtered {
+  top: 1px;
+  bottom: 1px;
+  background: #38d9a9;
+  box-shadow: 0 0 6px rgba(56, 217, 169, 0.65);
+}
+
+.timeview-ticks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58px;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.timeview-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  background: #37404f;
+}
+
+.timeview-tick.minor {
+  height: 6px;
+}
+
+.timeview-tick.major {
+  height: 11px;
+  background: #5c687a;
+}
+
+.timeview-tick.midnight {
+  background: #4dabf7;
+}
+
+.timeview-tick-label {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: #9aa5b4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeview-tick.midnight .timeview-tick-label {
+  color: #74c0fc;
+  font-weight: 600;
+}
+
+.timeview-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: #ff4d4f;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.timeview-playhead-cap {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 10px;
+  height: 10px;
+  background: #ff4d4f;
+  border-radius: 0 0 5px 5px;
+}
+
+.timeview-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: #9aa5b4;
+  background: #14171c;
+  border-bottom: 1px solid #262c36;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.legend-dot.recorded {
+  background: #339af0;
+}
+
+.legend-dot.motion {
+  background: #ffa94d;
+}
+
+.legend-dot.filtered {
+  background: #38d9a9;
+}
+
+.timeview-range-hint {
+  margin-left: auto;
+  color: #6f7c8e;
+}
+
+.timeview-events-header {
+  padding: 8px 12px 4px;
+  color: #9aa5b4;
+}
+
+.timeview-events-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+}
+
+.timeview-events-empty {
+  padding: 16px 8px;
+  text-align: center;
+  color: #6f7c8e;
+  font-size: 12px;
+}
+
+.timeview-event-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: #1a1f28;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.timeview-event-row:hover {
+  background: #232936;
+}
+
+.timeview-event-row.active {
+  border-color: #ff4d4f;
+  background: #262028;
+}
+
+.timeview-event-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.timeview-event-dot.motion {
+  background: #ffa94d;
+}
+
+.timeview-event-dot.filtered {
+  background: #38d9a9;
+}
+
+.timeview-event-time {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #e8edf2;
+}
+
+.timeview-event-dur {
+  font-size: 11px;
+  color: #8b97a8;
+  min-width: 28px;
+}
+
+.timeview-event-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.timeview-event-motion-label {
+  font-size: 11px;
+  color: #8b97a8;
+}
+
+
 .highlighted-row {
   animation: highlight-pulse 2s ease-in-out;
 }

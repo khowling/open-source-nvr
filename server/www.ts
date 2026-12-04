@@ -185,6 +185,80 @@ export interface CameraCache {
 // Epoch offset for movement keys (Sept 13, 2020)
 const MOVEMENT_KEY_EPOCH = 1600000000;
 
+// In-memory cache for camera timeline scans (reset on restart)
+interface TimelineRun {
+    startSeg: number;
+    endSeg: number;
+    startMs: number;
+    endMs: number;
+    avgSegSec: number;
+}
+const _inmem_timelineCache = new Map<string, { fetchedAt: number; runs: TimelineRun[]; earliestMs: number | null; latestMs: number | null }>();
+const TIMELINE_CACHE_TTL_MS = 10_000;
+
+async function getCameraTimelineRuns(folder: string): Promise<{ runs: TimelineRun[]; earliestMs: number | null; latestMs: number | null }> {
+    const cached = _inmem_timelineCache.get(folder);
+    if (cached && (Date.now() - cached.fetchedAt) < TIMELINE_CACHE_TTL_MS) {
+        return { runs: cached.runs, earliestMs: cached.earliestMs, latestMs: cached.latestMs };
+    }
+
+    let files: string[];
+    try {
+        files = await fs.readdir(folder);
+    } catch {
+        return { runs: [], earliestMs: null, latestMs: null };
+    }
+
+    const segs: number[] = [];
+    for (const f of files) {
+        if (f.startsWith('stream') && f.endsWith('.ts')) {
+            const n = Number(f.slice(6, -3));
+            if (Number.isInteger(n)) segs.push(n);
+        }
+    }
+    if (segs.length === 0) {
+        return { runs: [], earliestMs: null, latestMs: null };
+    }
+
+    segs.sort((a, b) => a - b);
+    const rawRuns: Array<[number, number]> = [];
+    let runStart = segs[0]!;
+    let prev = segs[0]!;
+    for (let i = 1; i < segs.length; i++) {
+        const cur = segs[i]!;
+        if (cur !== prev + 1) {
+            rawRuns.push([runStart, prev]);
+            runStart = cur;
+        }
+        prev = cur;
+    }
+    rawRuns.push([runStart, prev]);
+
+    const runs: TimelineRun[] = [];
+    await Promise.all(rawRuns.map(async ([s, e]) => {
+        try {
+            const [stS, stE] = await Promise.all([
+                fs.stat(`${folder}/stream${s}.ts`),
+                s === e ? null : fs.stat(`${folder}/stream${e}.ts`)
+            ]);
+            const startMs = Math.round(stS.mtimeMs);
+            const endMs = stE ? Math.round(stE.mtimeMs) : startMs + 2000;
+            const count = e - s + 1;
+            const avgSegSec = count > 1 && endMs > startMs ? (endMs - startMs) / 1000 / (count - 1) : 2;
+            runs.push({ startSeg: s, endSeg: e, startMs, endMs, avgSegSec });
+        } catch {
+            // Segment may have been cleaned up concurrently
+        }
+    }));
+
+    runs.sort((a, b) => a.startMs - b.startMs);
+    const earliestMs = runs.length > 0 ? runs[0]!.startMs : null;
+    const latestMs = runs.length > 0 ? runs[runs.length - 1]!.endMs : null;
+
+    _inmem_timelineCache.set(folder, { fetchedAt: Date.now(), runs, earliestMs, latestMs });
+    return { runs, earliestMs, latestMs };
+}
+
 // Helper functions for movement key encoding
 const encodeMovementKey = (n: number): string => n.toString().padStart(12, '0');
 
@@ -873,6 +947,69 @@ stream${n + segmentInt - preseq}.ts`).join("\n") + "\n" + "#EXT-X-ENDLIST\n";
                 ctx.body = { error: sanitized };
             }
         })
+        .get('/timeline/:cameraKey', async (ctx) => {
+            const cameraKey = ctx.params['cameraKey'];
+            const entry = cameraKey ? cameraCache[cameraKey]?.cameraEntry : undefined;
+            if (!entry || entry.delete) {
+                ctx.status = 404;
+                ctx.body = { error: 'Camera not found' };
+                return;
+            }
+
+            const folder = `${entry.disk}/${entry.folder}`;
+            const { runs, earliestMs, latestMs } = await getCameraTimelineRuns(folder);
+            const tagFilters = getSettingsCache().settings?.detection_tag_filters || [];
+
+            const movements: Array<{
+                key: string;
+                startMs: number;
+                endMs: number;
+                seconds: number;
+                startSegment: number | null;
+                segDuration?: number;
+                tags: MLTag[];
+                matchesFilter: boolean;
+            }> = [];
+
+            if (earliestMs !== null && latestMs !== null) {
+                for await (const [key, value] of movementdb.iterator({
+                    reverse: true,
+                    gte: encodeMovementKey(Math.max(0, earliestMs - 60_000)),
+                    limit: 5000
+                })) {
+                    if (value.cameraKey !== cameraKey) continue;
+                    if (!value.startDate || isNaN(value.startDate)) continue;
+                    const startMs = value.startDate;
+                    const seconds = value.seconds || 0;
+                    const endMs = startMs + Math.max(seconds, 2) * 1000;
+                    const tags: MLTag[] = Array.isArray(value.detection_output?.tags) ? value.detection_output.tags : [];
+                    const matchesFilter = tagFilters.length > 0 && tags.some((t: MLTag) => {
+                        const f = tagFilters.find(tf => tf.tag === t.tag);
+                        return f ? t.maxProbability >= f.minProbability : false;
+                    });
+                    movements.push({
+                        key,
+                        startMs,
+                        endMs,
+                        seconds,
+                        startSegment: value.startSegment,
+                        segDuration: value.lhs_seg_duration_seq,
+                        tags,
+                        matchesFilter
+                    });
+                }
+            }
+
+            ctx.response.set('content-type', 'application/json');
+            ctx.body = {
+                cameraKey,
+                cameraName: entry.name,
+                earliestMs,
+                latestMs,
+                runs,
+                movements
+            };
+        })
         .get('/movements/stream', (ctx) => {
             sseManager.addClient(ctx);
         })
@@ -897,10 +1034,6 @@ stream${n + segmentInt - preseq}.ts`).join("\n") + "\n" + "#EXT-X-ENDLIST\n";
                 let hasMore = false;
 
                 if (mode === "Time") {
-                    for (const c of cameras) {
-                        const listfiles = await catalogVideo(`${c.disk}/${c.folder}`);
-                        // Time mode implementation - currently empty per original
-                    }
                     res({ config: getSettingsCache(), cameras, movements, hasMore: false, nextCursor: null });
                 } else {
                     // Build iterator options: reverse order, with optional cursor for pagination
